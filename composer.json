@@ -58,6 +58,8 @@
     "scripts": {
         "analyse": "vendor/bin/psalm",
         "check-style": "ecs check",
-        "fix-style": "ecs check --fix"
+        "fix-style": "ecs check --fix",
+        "phpunit": "phpunit",
+        "rector": "rector"
     }
 }
