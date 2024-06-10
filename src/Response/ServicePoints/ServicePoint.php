@@ -9,7 +9,7 @@ final class ServicePoint
     public function __construct(
         public readonly string $name,
         public readonly string $servicePointId,
-        public readonly int $routeDistance,
+        public readonly ?int $routeDistance,
         public readonly Address $visitingAddress,
     ) {
     }

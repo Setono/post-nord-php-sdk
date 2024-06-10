@@ -13,8 +13,23 @@ final class ServicePointsEndpoint extends Endpoint implements ServicePointsEndpo
 {
     public function getNearestByAddress(Query $query): ServicePointInformationResponse
     {
-        $source = new JsonSource($this->client->get(sprintf('%s/nearest/byaddress', $this->endpoint), $query));
+        return $this
+            ->mapperBuilder
+            ->mapper()
+            ->map(
+                ServicePointInformationResponse::class,
+                Source::iterable(new JsonSource($this->client->get(sprintf('%s/nearest/byaddress', $this->endpoint), $query))),
+            );
+    }
 
-        return $this->mapperBuilder->mapper()->map(ServicePointInformationResponse::class, Source::iterable($source));
+    public function getByIds(Query $query): ServicePointInformationResponse
+    {
+        return $this
+            ->mapperBuilder
+            ->mapper()
+            ->map(
+                ServicePointInformationResponse::class,
+                Source::iterable(new JsonSource($this->client->get(sprintf('%s/ids', $this->endpoint), $query))),
+            );
     }
 }

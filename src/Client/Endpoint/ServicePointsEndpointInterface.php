@@ -10,4 +10,6 @@ use Setono\PostNord\Response\ServicePoints\ServicePointInformationResponse;
 interface ServicePointsEndpointInterface extends EndpointInterface
 {
     public function getNearestByAddress(Query $query): ServicePointInformationResponse;
+
+    public function getByIds(Query $query): ServicePointInformationResponse;
 }
