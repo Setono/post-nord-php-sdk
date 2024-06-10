@@ -1,72 +1,52 @@
 # PostNord PHP SDK
 
 [![Latest Version][ico-version]][link-packagist]
-[![Latest Unstable Version][ico-unstable-version]][link-packagist]
 [![Software License][ico-license]](LICENSE)
 [![Build Status][ico-github-actions]][link-github-actions]
-[![Quality Score][ico-code-quality]][link-code-quality]
+[![Code Coverage][ico-code-coverage]][link-code-coverage]
+[![Mutation testing][ico-infection]][link-infection]
 
-A PHP SDK for the [PostNord API](https://developer.postnord.com/api).
+A PHP SDK for the [PostNord API](https://developer.postnord.com/apis).
 
 ## Installation
 
 Open a command console, enter your project directory and execute the following command to download the latest stable version of this library:
 
 ```bash
-$ composer require setono/post-nord-php-sdk
+composer require setono/post-nord-php-sdk
 ```
-
-This command requires you to have Composer installed globally, as explained in the [installation chapter](https://getcomposer.org/doc/00-intro.md) of the Composer documentation.
 
 ## Usage
-Here is an example showing you can get the [nearest service points](https://developer.postnord.com/api/docs/location#!/Find_Nearest_Service_Points/RestBusinesslocationV1ServicepointFindNearestByAddressByReturntypeGet).
-
-**Notice** that this example uses two libraries that are not installed by default: The PSR 17 factory and the HTTP client implementation.
-If you don't have any preferences, you can install these two libraries: `$ composer require kriswallsmith/buzz nyholm/psr7`.
+Here is an example showing you can get the nearest service points.
 
 ```php
-<?php
-use Buzz\Client\Curl;
-use Nyholm\Psr7\Factory\Psr17Factory;
 use Setono\PostNord\Client\Client;
+use Setono\PostNord\Request\Query\ServicePoints\NearestByAddressQuery;
 
-$psr17Factory = new Psr17Factory();
-$httpClient = new Curl($psr17Factory);
+require_once __DIR__ . '/../vendor/autoload.php';
 
-$client = new Client($httpClient, $psr17Factory, $psr17Factory, 'INSERT API KEY');
-$client->get('/rest/businesslocation/v1/servicepoint/findNearestByAddress.json', [
-    'countryCode' => 'DK',
-    'postalCode' => '9000',
-]);
-```
+$client = new Client('b09ff56c6a0344768d5afaaec595b2fb');
 
-If you know that you will only use the [Location API](https://developer.postnord.com/api/docs/location) you could change the base URL when you instantiate the client to make the requests easier to read:
-
-```php
-<?php
-use Buzz\Client\Curl;
-use Nyholm\Psr7\Factory\Psr17Factory;
-use Setono\PostNord\Client\Client;
-
-$psr17Factory = new Psr17Factory();
-$httpClient = new Curl($psr17Factory);
-
-$client = new Client($httpClient, $psr17Factory, $psr17Factory, 'INSERT API KEY', 'https://api2.postnord.com/rest/businesslocation/v1/servicepoint');
-$client->get('findNearestByAddress.json', [
-    'countryCode' => 'DK',
-    'postalCode' => '9000',
-]);
+$servicePoints = $client->servicePoints()->getNearestByAddress(NearestByAddressQuery::create(
+    'Street name',
+    'Street number',
+    'Postal code',
+    'City',
+    'Country code',
+    numberOfServicePoints: 10,
+));
 ```
 
 ## Framework integration
 - There is a Symfony bundle integrating this library: [Symfony Post Nord Bundle](https://github.com/Setono/PostNordBundle)
 
 [ico-version]: https://poser.pugx.org/setono/post-nord-php-sdk/v/stable
-[ico-unstable-version]: https://poser.pugx.org/setono/post-nord-php-sdk/v/unstable
 [ico-license]: https://poser.pugx.org/setono/post-nord-php-sdk/license
-[ico-github-actions]: https://github.com/Setono/post-nord-php-sdk/workflows/build/badge.svg
-[ico-code-quality]: https://img.shields.io/scrutinizer/g/Setono/post-nord-php-sdk.svg
+[ico-github-actions]: https://github.com/Setono/post-nord-php-sdk/actions/workflows/build.yaml/badge.svg
+[ico-code-coverage]: https://codecov.io/gh/Setono/post-nord-php-sdk/graph/badge.svg
+[ico-infection]: https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2FSetono%2Fpost-nord-php-sdk%2F2.x
 
 [link-packagist]: https://packagist.org/packages/setono/post-nord-php-sdk
 [link-github-actions]: https://github.com/Setono/post-nord-php-sdk/actions
-[link-code-quality]: https://scrutinizer-ci.com/g/Setono/post-nord-php-sdk
+[link-code-coverage]: https://codecov.io/gh/Setono/post-nord-php-sdk
+[link-infection]: https://dashboard.stryker-mutator.io/reports/github.com/Setono/post-nord-php-sdk/2.x

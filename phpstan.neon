@@ -1,5 +1,0 @@
-parameters:
-	checkMissingIterableValueType: false
-
-	excludes_analyse:
-		- 'tests/**.php'

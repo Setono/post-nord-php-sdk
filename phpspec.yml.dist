@@ -1,4 +1,0 @@
-suites:
-    main:
-        namespace: Setono\PostNord
-        psr4_prefix: Setono\PostNord

@@ -4,78 +4,99 @@ declare(strict_types=1);
 
 namespace Setono\PostNord\Client;
 
-use Buzz\Client\Curl;
-use Nyholm\Psr7\Factory\Psr17Factory;
-use Nyholm\Psr7\Stream;
+use CuyZ\Valinor\MapperBuilder;
+use Nyholm\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use Prophecy\Argument;
 use Psr\Http\Client\ClientInterface as HttpClientInterface;
 use Psr\Http\Message\RequestInterface;
-use function Safe\json_encode;
+use Psr\Http\Message\ResponseInterface;
+use Setono\PostNord\Client\Endpoint\EndpointInterface;
 
+/**
+ * @covers \Setono\PostNord\Client\Client
+ */
 final class ClientTest extends TestCase
 {
-    /** @var Psr17Factory|null */
-    private $psr17Factory;
-
     /**
      * @test
      */
-    public function it_gets(): void
+    public function it_sends_expected_request(): void
     {
-        $response = $this->getPsr17Factory()->createResponse(200)->withBody(Stream::create(json_encode([
-            'servicePoints' => [
-                'test', 'test2',
-            ],
-        ])));
-        $httpClient = $this->prophesize(HttpClientInterface::class);
-        $httpClient->sendRequest(Argument::type(RequestInterface::class))->willReturn($response);
+        $apiKey = 'api_key';
+        $httpClient = new MockHttpClient();
 
-        $client = new Client($httpClient->reveal(), $this->getPsr17Factory(), $this->getPsr17Factory(), 'secret');
-        $servicePoints = $client->get('/rest/businesslocation/v1/servicepoint/findNearestByAddress.json');
+        $client = new Client($apiKey);
+        $client->setHttpClient($httpClient);
 
-        self::assertIsArray($servicePoints);
-    }
-
-    /**
-     * @dataProvider getValidLocations
-     * @test
-     */
-    public function it_returns_pickup_points(string $countryCode, string $streetName, string $postalCode): void
-    {
-        $apiKey = getenv('POST_NORD_API_KEY');
-        if (!is_string($apiKey) || '' === $apiKey) {
-            self::markTestSkipped('The Post Nord API key is not present, so we skip this test');
-        }
-
-        $httpClient = new Curl($this->getPsr17Factory());
-        $client = new Client($httpClient, $this->getPsr17Factory(), $this->getPsr17Factory(), $apiKey);
-
-        $res = $client->get('/rest/businesslocation/v1/servicepoint/findNearestByAddress.json', [
-            'countryCode' => $countryCode,
-            'streetName' => $streetName,
-            'postalCode' => $postalCode,
-            'numberOfServicePoints' => 10,
+        /** @psalm-suppress PossiblyFalseReference */
+        $client->get('/endpoint/sub', [
+            'param1' => 'value 1',
+            'param2' => 'value 2',
+            'float1' => 1.1,
+            'bool1' => false,
+            'bool2' => true,
         ]);
 
-        self::assertIsArray($res);
-        self::assertIsArray($res['servicePointInformationResponse']);
-        self::assertIsArray($res['servicePointInformationResponse']['servicePoints']);
+        self::assertNotNull($httpClient->lastRequest);
+        self::assertNotNull($client->getLastResponse());
+        self::assertNotNull($client->getLastRequest());
+        self::assertSame('GET', $httpClient->lastRequest->getMethod());
+        self::assertSame(
+            'https://api2.postnord.com/rest/businesslocation/v5/endpoint/sub?param1=value%201&param2=value%202&float1=1.1&bool1=0&bool2=1&apikey=api_key',
+            (string) $httpClient->lastRequest->getUri(),
+        );
     }
 
-    public function getValidLocations(): array
+    /**
+     * @test
+     */
+    public function it_returns_same_endpoints(): void
     {
-        return [
-            ['DK', 'Vesterbro 1', '9000'],
-        ];
-    }
+        $client = new Client('apiKey');
+        $endpoints = ['servicePoints'];
+        foreach ($endpoints as $endpoint) {
+            /** @var EndpointInterface $endpointObject */
+            $endpointObject = $client->{$endpoint}();
 
-    private function getPsr17Factory(): Psr17Factory
-    {
-        if (null === $this->psr17Factory) {
-            $this->psr17Factory = new Psr17Factory();
+            // this checks that we get the same instance for each call
+            self::assertSame($endpointObject, $client->{$endpoint}());
         }
+    }
 
-        return $this->psr17Factory;
+    /**
+     * @test
+     */
+    public function it_returns_same_mapper_builder(): void
+    {
+        $client = new Client('apiKey');
+
+        $mapperBuilder = $client->getMapperBuilder();
+
+        self::assertSame($mapperBuilder, $client->getMapperBuilder());
+    }
+
+    /**
+     * @test
+     */
+    public function it_allows_to_set_the_mapper_builder(): void
+    {
+        $client = new Client('apiKey');
+
+        $mapperBuilder = $client->getMapperBuilder();
+        $client->setMapperBuilder(new MapperBuilder());
+
+        self::assertNotSame($mapperBuilder, $client->getMapperBuilder());
+    }
+}
+
+final class MockHttpClient implements HttpClientInterface
+{
+    public ?RequestInterface $lastRequest = null;
+
+    public function sendRequest(RequestInterface $request): ResponseInterface
+    {
+        $this->lastRequest = $request;
+
+        return new Response();
     }
 }

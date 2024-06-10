@@ -4,85 +4,166 @@ declare(strict_types=1);
 
 namespace Setono\PostNord\Client;
 
-use const PHP_QUERY_RFC3986;
-use Psr\Http\Client\ClientExceptionInterface;
+use CuyZ\Valinor\MapperBuilder;
+use Http\Discovery\Psr17FactoryDiscovery;
+use Http\Discovery\Psr18ClientDiscovery;
 use Psr\Http\Client\ClientInterface as HttpClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
-use function Safe\json_decode;
-use function Safe\json_encode;
-use Setono\PostNord\Exception\RequestFailedException;
+use Psr\Log\LoggerAwareInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use Setono\PostNord\Client\Endpoint\ServicePointsEndpoint;
+use Setono\PostNord\Client\Endpoint\ServicePointsEndpointInterface;
+use Setono\PostNord\Exception\InternalServerErrorException;
+use Setono\PostNord\Exception\NotAuthorizedException;
+use Setono\PostNord\Exception\NotFoundException;
+use Setono\PostNord\Exception\UnexpectedStatusCodeException;
+use Setono\PostNord\Request\Query\Query;
 
-final class Client implements ClientInterface
+final class Client implements ClientInterface, LoggerAwareInterface
 {
-    /** @var HttpClientInterface */
-    private $httpClient;
+    private ?RequestInterface $lastRequest = null;
 
-    /** @var RequestFactoryInterface */
-    private $requestFactory;
+    private ?ResponseInterface $lastResponse = null;
 
-    /** @var StreamFactoryInterface */
-    private $streamFactory;
+    private ?ServicePointsEndpointInterface $pickupPointsEndpoint = null;
 
-    /** @var string */
-    private $apiKey;
+    private ?HttpClientInterface $httpClient = null;
 
-    /** @var string */
-    private $baseUrl;
+    private ?RequestFactoryInterface $requestFactory = null;
 
-    public function __construct(
-        HttpClientInterface $httpClient,
-        RequestFactoryInterface $requestFactory,
-        StreamFactoryInterface $streamFactory,
-        string $apiKey,
-        string $baseUrl = 'https://api2.postnord.com'
-    ) {
+    private ?StreamFactoryInterface $streamFactory = null;
+
+    private LoggerInterface $logger;
+
+    private ?MapperBuilder $mapperBuilder = null;
+
+    public function __construct(private readonly string $apiKey)
+    {
+        $this->logger = new NullLogger();
+    }
+
+    public function getLastRequest(): ?RequestInterface
+    {
+        return $this->lastRequest;
+    }
+
+    public function getLastResponse(): ?ResponseInterface
+    {
+        return $this->lastResponse;
+    }
+
+    /**
+     * @param Query|array<string, \Stringable|string|int|float|bool|null> $query
+     */
+    public function get(string $uri, Query|array $query = []): ResponseInterface
+    {
+        if (is_array($query)) {
+            $query = new Query($query);
+        }
+
+        $query->set('apikey', $this->apiKey);
+
+        $url = sprintf(
+            '%s/%s?%s',
+            $this->getBaseUri(),
+            ltrim($uri, '/'),
+            $query->toString(),
+        );
+
+        $request = $this
+            ->getRequestFactory()
+            ->createRequest('GET', $url)
+            ->withHeader('Accept', 'application/json')
+        ;
+
+        $this->lastRequest = $request;
+        $this->lastResponse = $this->getHttpClient()->sendRequest($this->lastRequest);
+
+        self::assertStatusCode($this->lastResponse);
+
+        return $this->lastResponse;
+    }
+
+    public function servicePoints(): ServicePointsEndpointInterface
+    {
+        if (null === $this->pickupPointsEndpoint) {
+            $this->pickupPointsEndpoint = new ServicePointsEndpoint($this, $this->getMapperBuilder(), 'servicepoints');
+            $this->pickupPointsEndpoint->setLogger($this->logger);
+        }
+
+        return $this->pickupPointsEndpoint;
+    }
+
+    public function setMapperBuilder(MapperBuilder $mapperBuilder): void
+    {
+        $this->mapperBuilder = $mapperBuilder;
+    }
+
+    public function getMapperBuilder(): MapperBuilder
+    {
+        if (null === $this->mapperBuilder) {
+            $this->mapperBuilder = (new MapperBuilder())
+                ->allowSuperfluousKeys()
+            ;
+        }
+
+        return $this->mapperBuilder;
+    }
+
+    public function setHttpClient(?HttpClientInterface $httpClient): void
+    {
         $this->httpClient = $httpClient;
+    }
+
+    public function setRequestFactory(?RequestFactoryInterface $requestFactory): void
+    {
         $this->requestFactory = $requestFactory;
-        $this->streamFactory = $streamFactory;
-        $this->apiKey = $apiKey;
-        $this->baseUrl = $baseUrl;
     }
 
-    /**
-     * @throws ClientExceptionInterface
-     */
-    public function get(string $endpoint, array $params = []): array
+    public function setLogger(LoggerInterface $logger): void
     {
-        return $this->sendRequest('GET', $endpoint, $params);
+        $this->logger = $logger;
     }
 
-    /**
-     * @throws ClientExceptionInterface
-     */
-    public function post(string $endpoint, array $params = [], array $body = []): array
+    private function getBaseUri(): string
     {
-        return $this->sendRequest('POST', $endpoint, $params, $body);
+        return 'https://api2.postnord.com/rest/businesslocation/v5';
     }
 
-    /**
-     * @throws ClientExceptionInterface
-     */
-    private function sendRequest(string $method, string $endpoint, array $params = [], array $body = []): array
+    private function getHttpClient(): HttpClientInterface
     {
-        $params = array_merge([
-            'apikey' => $this->apiKey,
-        ], $params);
-
-        $url = $this->baseUrl . '/' . ltrim($endpoint, '/') . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
-
-        $request = $this->requestFactory->createRequest($method, $url);
-
-        if (count($body) > 0) {
-            $request = $request->withBody($this->streamFactory->createStream(json_encode($body)));
+        if (null === $this->httpClient) {
+            $this->httpClient = Psr18ClientDiscovery::find();
         }
 
-        $response = $this->httpClient->sendRequest($request);
+        return $this->httpClient;
+    }
 
-        if (200 !== $response->getStatusCode()) {
-            throw new RequestFailedException($request, $response, $response->getStatusCode());
+    private function getRequestFactory(): RequestFactoryInterface
+    {
+        if (null === $this->requestFactory) {
+            $this->requestFactory = Psr17FactoryDiscovery::findRequestFactory();
         }
 
-        return (array) json_decode((string) $response->getBody(), true);
+        return $this->requestFactory;
+    }
+
+    private static function assertStatusCode(ResponseInterface $response): void
+    {
+        $statusCode = $response->getStatusCode();
+
+        if ($statusCode >= 200 && $statusCode < 300) {
+            return;
+        }
+
+        NotAuthorizedException::assert($response);
+        NotFoundException::assert($response);
+        InternalServerErrorException::assert($response);
+
+        throw new UnexpectedStatusCodeException($response);
     }
 }
