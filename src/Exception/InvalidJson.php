@@ -8,7 +8,7 @@ use CuyZ\Valinor\Mapper\Source\Exception\InvalidSource;
 
 final class InvalidJson extends \RuntimeException implements InvalidSource
 {
-    public function __construct(string $message, private readonly string $source, \Throwable $previous = null)
+    public function __construct(string $message, private readonly string $source, ?\Throwable $previous = null)
     {
         parent::__construct(
             message: $message,
