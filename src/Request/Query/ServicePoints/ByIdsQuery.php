@@ -14,11 +14,11 @@ final class ByIdsQuery extends Query
     public static function create(
         array $ids,
         string $countryCode,
-        string $responseFilter = null,
-        string $grouped = null,
-        string $located = null,
-        string $callback = null,
-        string $whiteLabelName = null,
+        ?string $responseFilter = null,
+        ?string $grouped = null,
+        ?string $located = null,
+        ?string $callback = null,
+        ?string $whiteLabelName = null,
         string $returnType = 'json',
     ): self {
         return new self([
